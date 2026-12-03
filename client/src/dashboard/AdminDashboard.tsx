@@ -37,7 +37,7 @@ const ExpiringAgreementsSection = () => {
   const hasMoreThanFiveAgreements =
     data !== undefined && 'totalSize' in data && typeof data.totalSize === 'number' && data.totalSize > 5
 
-  if (!isLoading && !error && agreements.length === 0) return null
+  if (!error && agreements.length === 0) return null
 
   return (
     <InfoCard data-color="danger" as="section" aria-labelledby="expiring-agreements-heading">

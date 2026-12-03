@@ -4,12 +4,12 @@ import { MemoryRouter } from 'react-router-dom'
 import AdminDashboard from 'dashboard/AdminDashboard'
 import { apiPath } from 'mocks/apiPath'
 import { server } from 'mocks/server'
-import { HttpResponse, delay, http } from 'msw'
+import { HttpResponse, http } from 'msw'
 import { SWRConfig } from 'swr'
 import { useAuthStore } from 'utils/store/useAuthStore'
 import { afterEach, expect, test, vi } from 'vitest'
 
-import { render, screen, waitForElementToBeRemoved, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 
 vi.mock('utils/swr-hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('utils/swr-hooks')>()
@@ -41,6 +41,25 @@ const response = (content: typeof agreements) => ({
   totalSize: content.length,
   totalPages: 1,
 })
+
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise
+  })
+  return { promise, resolve }
+}
+
+const waitForAgreementResponse = () => {
+  const responseReceived = deferred<void>()
+  const onResponseMocked = ({ request }: { request: Request }) => {
+    if (!request.url.includes('admin/api/v1/agreement/registrations')) return
+    server.events.removeListener('response:mocked', onResponseMocked)
+    responseReceived.resolve()
+  }
+  server.events.on('response:mocked', onResponseMocked)
+  return responseReceived.promise
+}
 
 const setLoggedInAdmin = () =>
   useAuthStore.setState({
@@ -109,22 +128,28 @@ test('shows at most five expiring agreements from one sorted list request withou
   expect(detailRequests).toBe(0)
 })
 
-test('shows a loading status while expiring agreements are loading', async () => {
+test('shows expiring agreements only after the delayed response arrives', async () => {
   setLoggedInAdmin()
+  const handlerStarted = deferred<void>()
+  const releaseResponse = deferred<void>()
   server.use(
     http.get(apiPath('admin/api/v1/agreement/registrations'), async () => {
-      await delay(150)
-      return HttpResponse.json(response([]))
+      handlerStarted.resolve()
+      await releaseResponse.promise
+      return HttpResponse.json(response(agreements))
     })
   )
 
   renderDashboard()
 
-  expect(await screen.findByRole('status')).toBeInTheDocument()
-  expect(screen.getByRole('region', { name: 'Avtaler som utløper innen 14 dager' })).toBeInTheDocument()
+  await handlerStarted.promise
+  expect(screen.queryByRole('region', { name: 'Avtaler som utløper innen 14 dager' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('heading', { level: 2, name: 'Avtaler som utløper innen 14 dager' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+  releaseResponse.resolve()
+  expect(await screen.findByRole('region', { name: 'Avtaler som utløper innen 14 dager' })).toBeInTheDocument()
   expect(screen.getByRole('heading', { level: 2, name: 'Avtaler som utløper innen 14 dager' })).toBeInTheDocument()
-  await waitForElementToBeRemoved(() => screen.queryByRole('status'))
-  expect(screen.queryByRole('heading', { name: 'Avtaler som utløper innen 14 dager' })).not.toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Oversikt' })).toBeInTheDocument()
 })
 
@@ -144,20 +169,33 @@ test('omits the partial-list note when there are five or fewer matching agreemen
   expect(within(section!).queryByText('Viser de fem avtalene som utløper først.')).not.toBeInTheDocument()
 })
 
-test('hides the expiring agreements section when the loaded list is empty', async () => {
+test('keeps the expiring agreements section hidden while an empty response is loading and after it arrives', async () => {
   setLoggedInAdmin()
+  const handlerStarted = deferred<void>()
+  const releaseResponse = deferred<void>()
+  const agreementResponseReceived = waitForAgreementResponse()
   server.use(
     http.get(apiPath('admin/api/v1/agreement/registrations'), async () => {
-      await delay(150)
+      handlerStarted.resolve()
+      await releaseResponse.promise
       return HttpResponse.json(response([]))
     })
   )
 
   renderDashboard()
 
-  expect(await screen.findByRole('status')).toBeInTheDocument()
-  await waitForElementToBeRemoved(() => screen.queryByRole('status'))
+  await handlerStarted.promise
+  expect(screen.queryByRole('region', { name: 'Avtaler som utløper innen 14 dager' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('heading', { level: 2, name: 'Avtaler som utløper innen 14 dager' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+  await act(async () => {
+    releaseResponse.resolve()
+    await agreementResponseReceived
+  })
   expect(screen.queryByRole('heading', { name: 'Avtaler som utløper innen 14 dager' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Avtaler som utløper innen 14 dager' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Oversikt' })).toBeInTheDocument()
 })
 
