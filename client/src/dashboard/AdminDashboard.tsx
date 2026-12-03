@@ -3,13 +3,79 @@ import { Link } from 'react-router-dom'
 
 import { fetchHiddenParts, hidePart, unhidePart } from 'api/PartApi'
 import ConfirmModal from 'felleskomponenter/ConfirmModal'
-import { isWithinNextDays, useCountSeriesToApprove, useNews, usePartsMissingHmsArtNr } from 'utils/swr-hooks'
+import { toReadableDateString } from 'utils/date-util'
+import {
+  isWithinNextDays,
+  useCountSeriesToApprove,
+  useExpiringAgreements,
+  useNews,
+  usePartsMissingHmsArtNr,
+} from 'utils/swr-hooks'
 import { HiddenPart } from 'utils/types/response-types'
 
-import { Alert, BodyShort, Box, Button, ExpansionCard, HStack, Heading, Loader, VStack } from '@navikt/ds-react'
+import {
+  Alert,
+  BodyShort,
+  Box,
+  Button,
+  ExpansionCard,
+  HStack,
+  Heading,
+  InlineMessage,
+  Loader,
+  VStack,
+} from '@navikt/ds-react'
 
 import StatPanel from './StatPanel'
 import styles from './AdminDashboard.module.scss'
+
+const ExpiringAgreementsSection = () => {
+  const { data, isLoading, error } = useExpiringAgreements()
+  const agreements = data?.content.slice(0, 5) ?? []
+  const hasMoreThanFiveAgreements =
+    data !== undefined && 'totalSize' in data && typeof data.totalSize === 'number' && data.totalSize > 5
+
+  if (!data && !isLoading && !error) return null
+
+  return (
+    <section aria-labelledby="expiring-agreements-heading">
+      <Heading id="expiring-agreements-heading" level="2" size="medium" spacing>
+        Avtaler som utløper innen 14 dager
+      </Heading>
+      {isLoading ? (
+        <HStack gap="space-2" align="center" role="status" aria-busy="true">
+          <Loader size="small" title="Laster avtaler som utløper" />
+          <BodyShort>Henter avtaler som utløper …</BodyShort>
+        </HStack>
+      ) : error ? (
+        <InlineMessage status="error" role="alert">
+          Kunne ikke hente avtalene. Last siden på nytt eller prøv igjen senere.
+        </InlineMessage>
+      ) : agreements.length > 0 ? (
+        <VStack gap="space-2">
+          {hasMoreThanFiveAgreements && <BodyShort size="small">Viser de fem avtalene som utløper først.</BodyShort>}
+          <ul style={{ margin: 0, paddingInlineStart: '1.5rem' }}>
+            {agreements.map((agreement) => (
+              <li key={agreement.id}>
+                <HStack gap="space-8" align="start" justify="space-between" wrap>
+                  <VStack gap="space-2">
+                    <BodyShort>
+                      <Link to={`/rammeavtaler/${agreement.id}`}>{agreement.title}</Link>
+                    </BodyShort>
+                    <BodyShort size="small">Anbudsnr. {agreement.reference}</BodyShort>
+                  </VStack>
+                  <BodyShort size="small">Utløper {toReadableDateString(agreement.expired)}</BodyShort>
+                </HStack>
+              </li>
+            ))}
+          </ul>
+        </VStack>
+      ) : (
+        <BodyShort>Ingen avtaler utløper i løpet av de neste 14 dagene.</BodyShort>
+      )}
+    </section>
+  )
+}
 
 const AdminDashboard = () => {
   const { count: approveCount, isLoading: approveLoading, error: approveError } = useCountSeriesToApprove()
@@ -187,6 +253,7 @@ const AdminDashboard = () => {
           <Heading level="1" size="large" spacing>
             Oversikt
           </Heading>
+          <ExpiringAgreementsSection />
           {(approveError || partsError || newsError) && (
             <Alert variant="error">Kunne ikke hente alle tall. Last siden på nytt eller prøv senere.</Alert>
           )}

@@ -2969,6 +2969,15 @@ export interface components {
             reference: string;
             agreementStatus: components["schemas"]["AgreementStatus"];
         };
+        AgreementAdminBasicInformationDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            reference: string;
+            agreementStatus: components["schemas"]["AgreementStatus"];
+            /** Format: date-time */
+            expired: string;
+        };
         AgreementData: {
             resume?: string | null;
             text?: string | null;
@@ -3525,6 +3534,12 @@ export interface components {
         /** @enum {string} */
         ObjectType: "SERIES" | "PRODUCT" | "AGREEMENT";
         Page_AgreementBasicInformationDto_: components["schemas"]["Slice_AgreementBasicInformationDto_"] & {
+            /** Format: int64 */
+            totalSize: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        Page_AgreementAdminBasicInformationDto_: components["schemas"]["Slice_AgreementAdminBasicInformationDto_"] & {
             /** Format: int64 */
             totalSize: number;
             /** Format: int32 */
@@ -4135,6 +4150,19 @@ export interface components {
             /** Format: int32 */
             numberOfElements: number;
         };
+        Slice_AgreementAdminBasicInformationDto_: {
+            content: components["schemas"]["AgreementAdminBasicInformationDto"][];
+            pageable: components["schemas"]["Pageable"];
+            /** Format: int32 */
+            pageNumber: number;
+            /** Format: int64 */
+            offset: number;
+            /** Format: int32 */
+            size: number;
+            empty: boolean;
+            /** Format: int32 */
+            numberOfElements: number;
+        };
         Slice_CatalogFile_: {
             content: components["schemas"]["CatalogFile"][];
             pageable: components["schemas"]["Pageable"];
@@ -4651,7 +4679,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_AgreementBasicInformationDto_"];
+                    "application/json": components["schemas"]["Page_AgreementAdminBasicInformationDto_"];
                 };
             };
         };
