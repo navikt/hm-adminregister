@@ -13,6 +13,7 @@ import {
 } from 'utils/swr-hooks'
 import { HiddenPart } from 'utils/types/response-types'
 
+import { ClockDashedIcon } from '@navikt/aksel-icons'
 import {
   Alert,
   BodyShort,
@@ -21,6 +22,7 @@ import {
   ExpansionCard,
   HStack,
   Heading,
+  InfoCard,
   InlineMessage,
   Loader,
   VStack,
@@ -35,45 +37,46 @@ const ExpiringAgreementsSection = () => {
   const hasMoreThanFiveAgreements =
     data !== undefined && 'totalSize' in data && typeof data.totalSize === 'number' && data.totalSize > 5
 
-  if (!data && !isLoading && !error) return null
+  if (!isLoading && !error && agreements.length === 0) return null
 
   return (
-    <section aria-labelledby="expiring-agreements-heading">
-      <Heading id="expiring-agreements-heading" level="2" size="medium" spacing>
-        Avtaler som utløper innen 14 dager
-      </Heading>
-      {isLoading ? (
-        <HStack gap="space-2" align="center" role="status" aria-busy="true">
-          <Loader size="small" title="Laster avtaler som utløper" />
-          <BodyShort>Henter avtaler som utløper …</BodyShort>
-        </HStack>
-      ) : error ? (
-        <InlineMessage status="error" role="alert">
-          Kunne ikke hente avtalene. Last siden på nytt eller prøv igjen senere.
-        </InlineMessage>
-      ) : agreements.length > 0 ? (
-        <VStack gap="space-2">
-          {hasMoreThanFiveAgreements && <BodyShort size="small">Viser de fem avtalene som utløper først.</BodyShort>}
-          <ul style={{ margin: 0, paddingInlineStart: '1.5rem' }}>
-            {agreements.map((agreement) => (
-              <li key={agreement.id}>
-                <HStack gap="space-8" align="start" justify="space-between" wrap>
-                  <VStack gap="space-2">
-                    <BodyShort>
-                      <Link to={`/rammeavtaler/${agreement.id}`}>{agreement.title}</Link>
-                    </BodyShort>
-                    <BodyShort size="small">Anbudsnr. {agreement.reference}</BodyShort>
-                  </VStack>
-                  <BodyShort size="small">Utløper {toReadableDateString(agreement.expired)}</BodyShort>
-                </HStack>
-              </li>
-            ))}
-          </ul>
-        </VStack>
-      ) : (
-        <BodyShort>Ingen avtaler utløper i løpet av de neste 14 dagene.</BodyShort>
-      )}
-    </section>
+    <InfoCard data-color="danger" as="section" aria-labelledby="expiring-agreements-heading">
+      <InfoCard.Header icon={<ClockDashedIcon aria-hidden="true" />}>
+        <InfoCard.Title as="h2" id="expiring-agreements-heading">
+          Avtaler som utløper innen 14 dager
+        </InfoCard.Title>
+      </InfoCard.Header>
+      <InfoCard.Content>
+        {isLoading ? (
+          <HStack gap="space-2" align="center" role="status" aria-busy="true">
+            <Loader size="small" title="Laster avtaler som utløper" />
+            <BodyShort>Henter avtaler som utløper …</BodyShort>
+          </HStack>
+        ) : error ? (
+          <InlineMessage status="error" role="alert">
+            Kunne ikke hente avtalene. Last siden på nytt eller prøv igjen senere.
+          </InlineMessage>
+        ) : (
+          <VStack gap="space-2">
+            {hasMoreThanFiveAgreements && <BodyShort size="small">Viser de fem avtalene som utløper først.</BodyShort>}
+            <ul style={{ margin: 0, paddingInlineStart: '1.5rem' }}>
+              {agreements.map((agreement) => (
+                <li key={agreement.id}>
+                  <HStack gap="space-8" align="start" justify="space-between" wrap>
+                    <VStack gap="space-2">
+                      <BodyShort>
+                        <Link to={`/rammeavtaler/${agreement.id}`}>{agreement.title}</Link>
+                      </BodyShort>
+                    </VStack>
+                    <BodyShort size="small">Utløper {toReadableDateString(agreement.expired)}</BodyShort>
+                  </HStack>
+                </li>
+              ))}
+            </ul>
+          </VStack>
+        )}
+      </InfoCard.Content>
+    </InfoCard>
   )
 }
 

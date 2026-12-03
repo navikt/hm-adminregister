@@ -9,7 +9,7 @@ import { SWRConfig } from 'swr'
 import { useAuthStore } from 'utils/store/useAuthStore'
 import { afterEach, expect, test, vi } from 'vitest'
 
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitForElementToBeRemoved, within } from '@testing-library/react'
 
 vi.mock('utils/swr-hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('utils/swr-hooks')>()
@@ -89,13 +89,14 @@ test('shows at most five expiring agreements from one sorted list request withou
 
   renderDashboard()
 
-  const heading = await screen.findByRole('heading', { name: 'Avtaler som utløper innen 14 dager' })
-  const section = heading.closest('section')
-  expect(section).not.toBeNull()
+  const section = await screen.findByRole('region', { name: 'Avtaler som utløper innen 14 dager' })
+  const heading = within(section).getByRole('heading', { level: 2, name: 'Avtaler som utløper innen 14 dager' })
+  expect(heading).toBeInTheDocument()
+  expect(section).toHaveAttribute('data-color', 'danger')
+  expect(within(section).queryByRole('alert')).not.toBeInTheDocument()
   const links = within(section!).getAllByRole('link', { name: /Avtale/ })
   expect(links).toHaveLength(5)
   expect(links[0]).toHaveAttribute('href', '/rammeavtaler/agreement-1')
-  expect(within(section!).getByText('Anbudsnr. REF-1')).toBeInTheDocument()
   expect(within(section!).getByText('Utløper 03.02.2040')).toBeInTheDocument()
   expect(within(section!).getByText('Viser de fem avtalene som utløper først.')).toBeInTheDocument()
   expect(within(section!).queryByRole('link', { name: 'Avtale 6' })).not.toBeInTheDocument()
@@ -119,8 +120,12 @@ test('shows a loading status while expiring agreements are loading', async () =>
 
   renderDashboard()
 
-  expect(await screen.findByText('Henter avtaler som utløper …')).toBeInTheDocument()
-  expect(await screen.findByText('Ingen avtaler utløper i løpet av de neste 14 dagene.')).toBeInTheDocument()
+  expect(await screen.findByRole('status')).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Avtaler som utløper innen 14 dager' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 2, name: 'Avtaler som utløper innen 14 dager' })).toBeInTheDocument()
+  await waitForElementToBeRemoved(() => screen.queryByRole('status'))
+  expect(screen.queryByRole('heading', { name: 'Avtaler som utløper innen 14 dager' })).not.toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Oversikt' })).toBeInTheDocument()
 })
 
 test('omits the partial-list note when there are five or fewer matching agreements', async () => {
@@ -139,13 +144,21 @@ test('omits the partial-list note when there are five or fewer matching agreemen
   expect(within(section!).queryByText('Viser de fem avtalene som utløper først.')).not.toBeInTheDocument()
 })
 
-test('shows an empty state when there are no expiring agreements', async () => {
+test('hides the expiring agreements section when the loaded list is empty', async () => {
   setLoggedInAdmin()
-  server.use(http.get(apiPath('admin/api/v1/agreement/registrations'), () => HttpResponse.json(response([]))))
+  server.use(
+    http.get(apiPath('admin/api/v1/agreement/registrations'), async () => {
+      await delay(150)
+      return HttpResponse.json(response([]))
+    })
+  )
 
   renderDashboard()
 
-  expect(await screen.findByText('Ingen avtaler utløper i løpet av de neste 14 dagene.')).toBeInTheDocument()
+  expect(await screen.findByRole('status')).toBeInTheDocument()
+  await waitForElementToBeRemoved(() => screen.queryByRole('status'))
+  expect(screen.queryByRole('heading', { name: 'Avtaler som utløper innen 14 dager' })).not.toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Oversikt' })).toBeInTheDocument()
 })
 
 test('shows a local error when expiring agreements cannot be loaded', async () => {
@@ -158,6 +171,8 @@ test('shows a local error when expiring agreements cannot be loaded', async () =
 
   renderDashboard()
 
+  expect(await screen.findByRole('region', { name: 'Avtaler som utløper innen 14 dager' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 2, name: 'Avtaler som utløper innen 14 dager' })).toBeInTheDocument()
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Kunne ikke hente avtalene. Last siden på nytt eller prøv igjen senere.'
   )
