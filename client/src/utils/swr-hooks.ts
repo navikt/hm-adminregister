@@ -12,6 +12,7 @@ import { useErrorStore } from './store/useErrorStore'
 import {
   AdminUserChunk,
   AgreementsChunk,
+  AdminAgreementsChunk,
   DelkontraktRegistrationDTO,
   IsoCategory22DTO,
   IsoCategoryDTO,
@@ -263,6 +264,15 @@ export function usePagedAgreements({
     isLoading,
     error,
   }
+}
+
+export function useExpiringAgreements() {
+  const { loggedInUser } = useAuthStore()
+  const path = `${HM_REGISTER_URL()}/admreg/admin/api/v1/agreement/registrations?page=0&size=5&excludedAgreementStatus=DELETED&sort=expired,ASC&sort=id,ASC&filter=EXPIRING`
+
+  const { data, error, isLoading } = useSWR<AdminAgreementsChunk>(loggedInUser ? path : null, fetcherGET)
+
+  return { data, error, isLoading }
 }
 
 export function useDelkontrakterByAgreementId(agreementId: string) {

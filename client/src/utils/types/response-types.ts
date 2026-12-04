@@ -25,6 +25,8 @@ export type AgreementsChunk = {
   numberOfElements?: number
 }
 
+export type AdminAgreementsChunk = components['schemas']['Page_AgreementAdminBasicInformationDto_']
+
 export type NewsChunk = {
   content: NewsRegistrationDTO[]
   pageable: components['schemas']['Pageable']
