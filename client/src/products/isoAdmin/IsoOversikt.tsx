@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { createIso22Category, updateIsoMapping } from 'api/IsoCategoryApi'
+import { createIso22Category, createIsoMapping, updateIsoMapping } from 'api/IsoCategoryApi'
 import { useAuthStore } from 'utils/store/useAuthStore'
 import { useIsoCategories, useIsoCategories22, useIsoMappings } from 'utils/swr-hooks'
 import { Iso22DTO, IsoCategory22DTO, IsoMapDTO } from 'utils/types/response-types'
@@ -33,6 +33,7 @@ import {
 
 import CreateIso22CategoryModal, { CreateIso22CategoryContext } from './CreateIso22CategoryModal'
 import EditIso22CategoryModal from './EditIso22CategoryModal'
+import EditIsoMappingModal from './EditIsoMappingModal'
 import iso9999Icon from './ISO9999-01.svg'
 import IsoBulkMoveModal, { IsoCategoryDetails } from './IsoBulkMoveModal'
 import styles from './IsoOversikt.module.scss'
@@ -212,6 +213,7 @@ const IsoOversiktContent = () => {
     isoCode?: string
   } | null>(null)
   const [createCategoryContext, setCreateCategoryContext] = useState<CreateIso22CategoryContext | null>(null)
+  const [editMappingContext, setEditMappingContext] = useState<{ code16: string; mapping?: IsoMapDTO } | null>(null)
   const [editIso22Code, setEditIso22Code] = useState<string | null>(null)
   useEffect(() => {
     if (!loggedInUser?.isAdmin) return
@@ -289,10 +291,15 @@ const IsoOversiktContent = () => {
   }, [isoCategories22, localIso22Categories])
 
   const mappingDataAvailable = !isoMappingsError
+  const mappingActionsAvailable = !!isoMappings && !isoMappingsLoading && mappingDataAvailable
   const mappingsByCode16 = useMemo(() => buildMappingsByCode16(isoMappings || []), [isoMappings])
   const existingIso22Codes = useMemo(
     () => new Set(sortedIsoCategories22.map((category) => category.isoCode.replace(/\s/g, ''))),
     [sortedIsoCategories22]
+  )
+  const existingIso16Codes = useMemo(
+    () => new Set(sortedIsoCategories.map((category) => category.isoCode.replace(/\s/g, ''))),
+    [sortedIsoCategories]
   )
   const isoMappingsById = useMemo(() => new Map((isoMappings || []).map((m) => [m.id, m])), [isoMappings])
   const verificationProgress = useMemo(() => {
@@ -398,6 +405,14 @@ const IsoOversiktContent = () => {
     },
     [isoMappingsById, sortedIsoCategories22, isoMappings, mappingDataAvailable]
   )
+  const getEditableMappings = useCallback(
+    (mappingIds: string[]) =>
+      mappingIds.flatMap((id) => {
+        const mapping = isoMappingsById.get(id)
+        return mapping?.code16 ? [{ id, code16: mapping.code16 }] : []
+      }),
+    [isoMappingsById]
+  )
 
   // Antall produkter og varianter per v16-kode (eksakt kode, samme regel som i Vis oversikt), fra
   // allerede lastede rader. Ingen ekstra backend-kall.
@@ -475,6 +490,39 @@ const IsoOversiktContent = () => {
   const handleOpenCreateCategoryModal = useCallback((context: CreateIso22CategoryContext) => {
     setCreateCategoryContext(context)
   }, [])
+
+  const handleOpenCreateMapping = useCallback(
+    (code16: string) => {
+      if (!mappingActionsAvailable || !code16.trim()) return
+      setEditMappingContext({ code16: code16.replace(/\s/g, '') })
+    },
+    [mappingActionsAvailable]
+  )
+
+  const handleOpenEditMapping = useCallback(
+    (mappingId: string) => {
+      const mapping = isoMappingsById.get(mappingId)
+      if (!mappingActionsAvailable || !mapping?.code16?.trim()) return
+      setEditMappingContext({ code16: mapping.code16, mapping })
+    },
+    [isoMappingsById, mappingActionsAvailable]
+  )
+
+  const handleSaveIsoMapping = useCallback(
+    async (isoMap: IsoMapDTO) => {
+      const saved = editMappingContext?.mapping ? await updateIsoMapping(isoMap) : await createIsoMapping(isoMap)
+      await mutateIsoMappings(
+        (current) => {
+          const mappings = current ?? []
+          return mappings.some((mapping) => mapping.id === saved.id)
+            ? mappings.map((mapping) => (mapping.id === saved.id ? saved : mapping))
+            : [...mappings, saved]
+        },
+        { revalidate: false }
+      )
+    },
+    [editMappingContext, mutateIsoMappings]
+  )
 
   const handleCopyV16ToV22 = useCallback(
     (context: CreateIso22CategoryContext, isoCode = bulkMoveModal.isoCode) => {
@@ -1259,6 +1307,15 @@ const IsoOversiktContent = () => {
           onCreate={handleCreateIso22Category}
           existingIsoCodes={createFormExistingIso22Codes}
         />
+        <EditIsoMappingModal
+          key={
+            editMappingContext ? (editMappingContext.mapping?.id ?? `create-${editMappingContext.code16}`) : 'closed'
+          }
+          context={editMappingContext}
+          categories={sortedIsoCategories22}
+          onClose={() => setEditMappingContext(null)}
+          onSave={handleSaveIsoMapping}
+        />
         <EditIso22CategoryModal
           isoCode={editIso22Code}
           locked={
@@ -1836,6 +1893,9 @@ const IsoOversiktContent = () => {
                                 mappingIds={row.mappingIds}
                                 mappingVerified={row.mappingVerified}
                                 mappingAvailable={row.mappingAvailable}
+                                mappingActionsAvailable={mappingActionsAvailable}
+                                iso16CategoryExists={existingIso16Codes.has(row.isoCode.replace(/\s/g, ''))}
+                                editMappings={getEditableMappings(row.mappingIds)}
                                 isoCode={row.isoCode || undefined}
                                 {...getAksjonTargetProps(row.isoCode, row.mappingIds)}
                                 busy={row.mappingIds.some((id) => verifyingMappingIds.has(id))}
@@ -1843,6 +1903,8 @@ const IsoOversiktContent = () => {
                                 onMoveIsoCode={handleOpenBulkMove}
                                 onCreateCategory={handleOpenCreateCategoryModal}
                                 onCopyV16ToV22={handleCopyV16ToV22}
+                                onCreateMapping={handleOpenCreateMapping}
+                                onEditMapping={handleOpenEditMapping}
                                 onEditCategory={setEditIso22Code}
                               />
                             )}
@@ -2024,6 +2086,9 @@ const IsoOversiktContent = () => {
                                 mappingIds={row.mappingIds}
                                 mappingVerified={row.mappingVerified}
                                 mappingAvailable={row.mappingAvailable}
+                                mappingActionsAvailable={mappingActionsAvailable}
+                                iso16CategoryExists={existingIso16Codes.has(row.isoCode.replace(/\s/g, ''))}
+                                editMappings={getEditableMappings(row.mappingIds)}
                                 seriesId={row.seriesId}
                                 isoCode={row.isoCode || undefined}
                                 {...getAksjonTargetProps(row.isoCode, row.mappingIds)}
@@ -2032,6 +2097,8 @@ const IsoOversiktContent = () => {
                                 onMoveIsoCode={handleOpenBulkMove}
                                 onCreateCategory={handleOpenCreateCategoryModal}
                                 onCopyV16ToV22={handleCopyV16ToV22}
+                                onCreateMapping={handleOpenCreateMapping}
+                                onEditMapping={handleOpenEditMapping}
                                 onEditCategory={setEditIso22Code}
                               />
                             )}
@@ -2140,6 +2207,9 @@ const IsoOversiktContent = () => {
                                 mappingIds={row.mappingIds}
                                 mappingVerified={row.mappingVerified}
                                 mappingAvailable={row.mappingAvailable}
+                                mappingActionsAvailable={mappingActionsAvailable}
+                                iso16CategoryExists={existingIso16Codes.has(row.isoCode.replace(/\s/g, ''))}
+                                editMappings={getEditableMappings(row.mappingIds)}
                                 seriesId={row.seriesId}
                                 isoCode={row.isoCode || undefined}
                                 {...getAksjonTargetProps(row.isoCode, row.mappingIds)}
@@ -2148,6 +2218,8 @@ const IsoOversiktContent = () => {
                                 onMoveIsoCode={handleOpenBulkMove}
                                 onCreateCategory={handleOpenCreateCategoryModal}
                                 onCopyV16ToV22={handleCopyV16ToV22}
+                                onCreateMapping={handleOpenCreateMapping}
+                                onEditMapping={handleOpenEditMapping}
                                 onEditCategory={setEditIso22Code}
                               />
                             )}

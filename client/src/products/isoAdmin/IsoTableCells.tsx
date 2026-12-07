@@ -238,12 +238,17 @@ export const AksjonCell = ({
   seriesId,
   isoCode,
   verificationReady,
+  mappingActionsAvailable,
+  iso16CategoryExists,
   creationContext,
   busy,
   onRequestVerify,
   onMoveIsoCode,
   onCreateCategory,
   onCopyV16ToV22,
+  editMappings = [],
+  onCreateMapping,
+  onEditMapping,
   editTargets = [],
   onEditCategory,
 }: {
@@ -255,6 +260,8 @@ export const AksjonCell = ({
   seriesId?: string
   isoCode?: string
   verificationReady: boolean
+  mappingActionsAvailable: boolean
+  iso16CategoryExists: boolean
   creationContext?: { parentIsoCode: string; parentIsoTitle?: string; mappingIds: string[]; targetIsoCode?: string }
   busy?: boolean
   onRequestVerify?: (mappingIds: string[], verified: boolean, context: { seriesId?: string; isoCode?: string }) => void
@@ -275,6 +282,9 @@ export const AksjonCell = ({
     },
     isoCode: string
   ) => void
+  editMappings?: { id: string; code16: string }[]
+  onCreateMapping?: (isoCode: string) => void
+  onEditMapping?: (mappingId: string) => void
   editTargets?: { code: string; locked: boolean }[]
   onEditCategory?: (code: string) => void
 }) => {
@@ -285,8 +295,19 @@ export const AksjonCell = ({
   const canMoveIsoCode = !!isoCode && !!onMoveIsoCode
   const openOverview = () => onMoveIsoCode?.(isoCode as string, mappingIds.length === 1 ? mappingIds[0] : undefined)
   const canCreateCategory = mappingAvailable && mappingVerified === false && !!creationContext && !!onCreateCategory
+  const canCreateMapping =
+    mappingActionsAvailable && iso16CategoryExists && !!isoCode && mappingIds.length === 0 && !!onCreateMapping
+  const canEditMapping = mappingActionsAvailable && editMappings.length > 0 && !!onEditMapping
 
-  if (!canVerify && !canMoveIsoCode && !canCreateCategory && !editTargets.length) return <Table.DataCell />
+  if (
+    !canVerify &&
+    !canMoveIsoCode &&
+    !canCreateCategory &&
+    !canCreateMapping &&
+    !canEditMapping &&
+    !editTargets.length
+  )
+    return <Table.DataCell />
 
   return (
     <Table.DataCell>
@@ -314,6 +335,15 @@ export const AksjonCell = ({
             </ActionMenu.Item>
           )}
           {canMoveIsoCode && <ActionMenu.Item onSelect={openOverview}>Vis oversikt</ActionMenu.Item>}
+          {canCreateMapping && (
+            <ActionMenu.Item onSelect={() => isoCode && onCreateMapping?.(isoCode)}>Opprett mapping</ActionMenu.Item>
+          )}
+          {canEditMapping &&
+            editMappings.map(({ id, code16 }) => (
+              <ActionMenu.Item key={id} onSelect={() => onEditMapping?.(id)}>
+                {`Endre mapping for ISO ${code16}`}
+              </ActionMenu.Item>
+            ))}
           {canCreateCategory && (
             <ActionMenu.Item onSelect={() => creationContext && onCreateCategory?.(creationContext)}>
               Opprett ny ISO v22-kategori (nivå {creationContext!.parentIsoCode.length / 2 + 1})
