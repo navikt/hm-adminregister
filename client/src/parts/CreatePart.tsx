@@ -62,7 +62,7 @@ export default function CreatePart() {
       levArtNrErrorMessage: levArtNrError ? 'Du må skrive inn Lev-artnr' : undefined,
     })
 
-    return !(titleError || isoError || levArtNrError || hmsNrError)
+    return !(titleError || isoError || levArtNrError)
   }
 
   async function onSubmit() {
@@ -171,7 +171,7 @@ export default function CreatePart() {
             onChange={(event) => setHmsArtNr(event.target.value)}
             onBlur={() => setFieldError({ ...fieldError, hmsNrErrorMessage: undefined })}
             onFocus={() => setFieldError({ ...fieldError, hmsNrErrorMessage: undefined })}
-            error={fieldError?.hmsNrErrorMessage ?? ''}
+            error={!hmsArtNr ? 'HMS-nr mangler. Du kan fortsatt opprette delen.' : ''}
           />
         )}
         <TextField
@@ -182,7 +182,9 @@ export default function CreatePart() {
           onChange={(event) => setLevArtNr(event.target.value)}
           onBlur={() => setFieldError({ ...fieldError, levArtNrErrorMessage: undefined })}
           onFocus={() => setFieldError({ ...fieldError, levArtNrErrorMessage: undefined })}
-          error={fieldError?.levArtNrErrorMessage ?? ''}
+          error={
+            !levArtNr ? 'Du må skrive inn Lev-artnr for å opprette delen.' : (fieldError?.levArtNrErrorMessage ?? '')
+          }
         />
         <IsoComboboxProvider
           label="ISO-kategori"
