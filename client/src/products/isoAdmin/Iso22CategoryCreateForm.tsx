@@ -54,8 +54,8 @@ const Iso22CategoryCreateForm = ({
   const handleSubmit = async () => {
     const trimmedSuffix = suffix.trim()
     const paddedSuffix = trimmedSuffix.length === 1 ? `0${trimmedSuffix}` : trimmedSuffix
-    if (!lockedIsoCode && (!/^\d{2}$/.test(paddedSuffix) || paddedSuffix === '00')) {
-      setError('De 2 siste sifrene må være et tall mellom 01 og 99, f.eks. 01, 02 ... 09, 10 ... 99')
+    if (!lockedIsoCode && !/^\d{2}$/.test(paddedSuffix)) {
+      setError('De 2 siste sifrene må være et tall mellom 00 og 99.')
       return
     }
     const code = lockedIsoCode ?? `${parentIsoCode}${paddedSuffix}`
