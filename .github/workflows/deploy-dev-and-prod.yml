@@ -34,7 +34,7 @@ jobs:
         run: npm test
 
   build:
-    needs: [test]
+    needs: [ test ]
     name: Build and push docker container
     permissions:
       contents: 'read'
@@ -44,7 +44,7 @@ jobs:
       image: ${{ steps.docker-build.outputs.image }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - uses: nais/docker-build-push@v0
+      - uses: nais/docker-build-push@3e42fae6ac1ea2bd479af6e343f711cc0a47f6ef # v1.0.1
         id: docker-build
         with:
           team: teamdigihot
