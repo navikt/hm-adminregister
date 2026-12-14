@@ -3,9 +3,12 @@ import { fetchAPI } from 'api/fetch'
 import { IsoCategory22DTO, IsoMapDTO } from 'utils/types/response-types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
+
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import EditIsoMappingModal from './EditIsoMappingModal'
+import { IsoMappingDeleteDialog } from './IsoOversikt'
 import { AksjonCell } from './IsoTableCells'
 import { ISO_MAP_LABELS } from './isoOversiktTypes'
 
@@ -59,6 +62,16 @@ const chooseCategory = (code: string, searchTerm = code) => {
 const chooseFormValues = (target: string, type: string) => {
   chooseCategory(target)
   fireEvent.click(screen.getByLabelText(type))
+}
+
+const mappingToDelete: IsoMapDTO = {
+  id: 'delete-mapping-id',
+  code16: '18090301',
+  code22: '18090302',
+  mapEnum: ['SAME'],
+  created: '2025-01-01T00:00:00.000Z',
+  verified: false,
+  level22: 4,
 }
 
 describe('EditIsoMappingModal', () => {
@@ -455,6 +468,65 @@ describe('EditIsoMappingModal', () => {
     expect(onEditMapping).toHaveBeenCalledWith('mapping-id')
   })
 
+  it('offers deletion only for the selected unverified mapping', () => {
+    const onDeleteMapping = vi.fn()
+    render(
+      <table>
+        <tbody>
+          <tr>
+            <AksjonCell
+              mappingIds={['verified-id', 'unverified-id']}
+              mappingVerified={true}
+              mappingAvailable
+              mappingActionsAvailable
+              iso16CategoryExists
+              verificationReady
+              isoCode="18090301"
+              editMappings={[
+                { id: 'verified-id', code16: '18090301', code22: '18090302', verified: true },
+                { id: 'unverified-id', code16: '18090303', code22: '18090304', verified: false },
+              ]}
+              onDeleteMapping={onDeleteMapping}
+            />
+          </tr>
+        </tbody>
+      </table>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rad-meny' }))
+
+    expect(screen.queryByRole('menuitem', { name: 'Fjern mapping fra ISO 18090301 til ISO 18090302' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Fjern mapping fra ISO 18090303 til ISO 18090304' }))
+    expect(onDeleteMapping).toHaveBeenCalledWith('unverified-id')
+  })
+
+  it('does not offer deletion based on an aggregate unverified status', () => {
+    render(
+      <table>
+        <tbody>
+          <tr>
+            <AksjonCell
+              mappingIds={['verified-id']}
+              mappingVerified={false}
+              mappingAvailable
+              mappingActionsAvailable
+              iso16CategoryExists
+              verificationReady
+              isoCode="18090301"
+              editMappings={[{ id: 'verified-id', code16: '18090301', code22: '18090302', verified: true }]}
+              onDeleteMapping={vi.fn()}
+              onEditMapping={vi.fn()}
+            />
+          </tr>
+        </tbody>
+      </table>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rad-meny' }))
+
+    expect(screen.queryByRole('menuitem', { name: /Fjern mapping fra ISO/ })).not.toBeInTheDocument()
+  })
+
   it('does not offer create mapping when mapping data is unavailable', () => {
     render(
       <table>
@@ -528,5 +600,75 @@ describe('EditIsoMappingModal', () => {
     expect(fetchAPI).toHaveBeenCalledWith(expect.stringMatching(/\/admreg\/admin\/api\/v22\/isomap$/), 'POST', {
       isoMap,
     })
+  })
+
+  it('shows the exact deletion warning and lets the user cancel without confirming', () => {
+    const onConfirm = vi.fn(async (_mappingId: string) => {})
+    const onClose = vi.fn()
+    render(<IsoMappingDeleteDialog mapping={mappingToDelete} onConfirm={onConfirm} onClose={onClose} />)
+
+    expect(screen.getByText('Er du sikker på at du vil fjerne denne mappingen')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Avbryt' }))
+
+    expect(onConfirm).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('confirms the selected mapping ID and closes after success', async () => {
+    const onConfirm = vi.fn(async (_mappingId: string) => {})
+    const DialogHarness = () => {
+      const [open, setOpen] = useState(true)
+      return open ? (
+        <IsoMappingDeleteDialog mapping={mappingToDelete} onConfirm={onConfirm} onClose={() => setOpen(false)} />
+      ) : null
+    }
+    render(<DialogHarness />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fjern mapping' }))
+
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith('delete-mapping-id'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('ignores a second confirm click and blocks Escape while the delete is pending', async () => {
+    let finishConfirm: () => void = () => {}
+    const onConfirm = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishConfirm = resolve
+        })
+    )
+    const onClose = vi.fn()
+    render(<IsoMappingDeleteDialog mapping={mappingToDelete} onConfirm={onConfirm} onClose={onClose} />)
+    const confirmButton = screen.getByRole('button', { name: 'Fjern mapping' })
+
+    act(() => {
+      fireEvent.click(confirmButton)
+      fireEvent.click(confirmButton)
+    })
+
+    expect(onConfirm).toHaveBeenCalledOnce()
+    expect(screen.getByRole('button', { name: 'Avbryt' })).toBeDisabled()
+    const cancelEvent = new Event('cancel', { bubbles: true, cancelable: true })
+    fireEvent(screen.getByRole('dialog'), cancelEvent)
+    expect(cancelEvent.defaultPrevented).toBe(true)
+    expect(onClose).not.toHaveBeenCalled()
+
+    finishConfirm()
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+  })
+
+  it('keeps the dialog open and shows an API error after a failed deletion', async () => {
+    const onConfirm = vi.fn(async (_mappingId: string) => {
+      throw new Error('Mappingen kunne ikke fjernes.')
+    })
+    const onClose = vi.fn()
+    render(<IsoMappingDeleteDialog mapping={mappingToDelete} onConfirm={onConfirm} onClose={onClose} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fjern mapping' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Mappingen kunne ikke fjernes.')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
   })
 })

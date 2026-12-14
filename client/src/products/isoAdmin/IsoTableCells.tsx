@@ -249,6 +249,7 @@ export const AksjonCell = ({
   editMappings = [],
   onCreateMapping,
   onEditMapping,
+  onDeleteMapping,
   editTargets = [],
   onEditCategory,
 }: {
@@ -282,9 +283,10 @@ export const AksjonCell = ({
     },
     isoCode: string
   ) => void
-  editMappings?: { id: string; code16: string }[]
+  editMappings?: { id: string; code16: string; code22?: string | null; verified?: boolean }[]
   onCreateMapping?: (isoCode: string) => void
   onEditMapping?: (mappingId: string) => void
+  onDeleteMapping?: (mappingId: string) => void
   editTargets?: { code: string; locked: boolean }[]
   onEditCategory?: (code: string) => void
 }) => {
@@ -305,6 +307,10 @@ export const AksjonCell = ({
     mappingInformationComplete &&
     !!onCreateMapping
   const canEditMapping = mappingActionsAvailable && editMappings.length > 0 && !!onEditMapping
+  const deletableMappings = editMappings.filter(
+    (mapping) => mapping.verified === false && !!mapping.code16 && !!mapping.code22
+  )
+  const canDeleteMapping = mappingActionsAvailable && !!onDeleteMapping && deletableMappings.length > 0
 
   if (
     !canVerify &&
@@ -312,6 +318,7 @@ export const AksjonCell = ({
     !canCreateCategory &&
     !canCreateMapping &&
     !canEditMapping &&
+    !canDeleteMapping &&
     !editTargets.length
   )
     return <Table.DataCell />
@@ -351,6 +358,12 @@ export const AksjonCell = ({
             editMappings.map(({ id, code16 }) => (
               <ActionMenu.Item key={id} onSelect={() => onEditMapping?.(id)}>
                 {`Endre mapping for ISO ${code16}`}
+              </ActionMenu.Item>
+            ))}
+          {canDeleteMapping &&
+            deletableMappings.map(({ id, code16, code22 }) => (
+              <ActionMenu.Item key={`delete-${id}`} variant="danger" onSelect={() => onDeleteMapping?.(id)}>
+                {`Fjern mapping fra ISO ${code16} til ISO ${code22}`}
               </ActionMenu.Item>
             ))}
           {canCreateCategory && (

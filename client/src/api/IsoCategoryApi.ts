@@ -17,6 +17,27 @@ export const createIsoMapping = (isoMap: IsoMapDTO): Promise<IsoMapDTO> =>
 export const updateIsoMapping = (isoMap: IsoMapDTO): Promise<IsoMapDTO> =>
   fetchAPI(`${HM_REGISTER_URL()}/admreg/admin/api/v22/isomap/${isoMap.id}`, 'PUT', { isoMap })
 
+export const deleteIsoMapping = async (mappingId: string): Promise<void> => {
+  const response = await fetch(
+    `${HM_REGISTER_URL()}/admreg/admin/api/v22/isomap/${encodeURIComponent(mappingId)}`,
+    { method: 'DELETE', credentials: 'include' }
+  )
+
+  if (response.ok) return
+
+  const responseText = await response.text()
+  let message = responseText
+  try {
+    const body = responseText ? JSON.parse(responseText) : undefined
+    message = body?.message || body?._embedded?.errors?.[0]?.message || body?.errorDetail || responseText
+  } catch {
+    message = responseText
+  }
+
+  const fallback = `Klarte ikke å fjerne mappingen (HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}).`
+  throw new Error(message || fallback)
+}
+
 // Oppretter en ny ISO 22-kategori (brukes for å legge til et manglende nivå 4-kodepunkt under en
 // eksisterende nivå 1-3-kategori). Backend overstyrer createdByUser/updatedByUser/created/updated,
 // men id/createdBy/updatedBy må sendes fra klienten (se Iso22AdminController.createIso).
