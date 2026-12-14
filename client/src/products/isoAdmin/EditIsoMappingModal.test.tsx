@@ -86,6 +86,33 @@ describe('EditIsoMappingModal', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Endringene er lagret.')
   })
 
+  it('creates a mapping to an ISO 22 category already used by another mapping', async () => {
+    const targetCode = '18090302'
+    const existingMapping: IsoMapDTO = {
+      id: 'existing-id',
+      code16: '18090301',
+      code22: targetCode,
+      mapEnum: ['CHANGED_CODE_SAME_HEADER'],
+      created: '2024-01-02T03:04:05.000Z',
+      verified: false,
+      level22: 4,
+    }
+    const onSave = renderModal({ code16: '18090302' })
+    expect(existingMapping.code22).toBe(targetCode)
+    chooseFormValues(targetCode, ISO_MAP_LABELS.CHANGED_CODE_SAME_HEADER)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lagre mapping' }))
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce())
+    expect(vi.mocked(onSave).mock.calls[0][0]).toMatchObject({
+      code16: '18090302',
+      code22: targetCode,
+      mapEnum: ['CHANGED_CODE_SAME_HEADER'],
+      verified: false,
+      level22: 4,
+    })
+  })
+
   it('preserves verified status and identity when editing an inherited mapping', async () => {
     const mapping: IsoMapDTO = {
       id: 'existing-id',
@@ -271,6 +298,133 @@ describe('EditIsoMappingModal', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Opprett mapping' }))
 
     expect(onCreateMapping).toHaveBeenCalledWith('18090301')
+  })
+
+  it('creates a mapping for an ISO 16 row with an inherited mapping and keeps the parent edit action', () => {
+    const onCreateMapping = vi.fn()
+    const onEditMapping = vi.fn()
+    render(
+      <table>
+        <tbody>
+          <tr>
+            <AksjonCell
+              mappingIds={['parent-mapping-id']}
+              mappingVerified={false}
+              mappingAvailable
+              mappingActionsAvailable
+              iso16CategoryExists
+              verificationReady={false}
+              isoCode="18090301"
+              editMappings={[{ id: 'parent-mapping-id', code16: '180903' }]}
+              onCreateMapping={onCreateMapping}
+              onEditMapping={onEditMapping}
+            />
+          </tr>
+        </tbody>
+      </table>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rad-meny' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Opprett mapping' }))
+
+    expect(onCreateMapping).toHaveBeenCalledWith('18090301')
+    fireEvent.click(screen.getByRole('button', { name: 'Rad-meny' }))
+    expect(screen.getByRole('menuitem', { name: 'Endre mapping for ISO 180903' })).toBeInTheDocument()
+  })
+
+  it('offers create mapping for a directly mapped row with normalized ISO codes', () => {
+    const onCreateMapping = vi.fn()
+    render(
+      <table>
+        <tbody>
+          <tr>
+            <AksjonCell
+              mappingIds={['direct-mapping-id']}
+              mappingVerified={false}
+              mappingAvailable
+              mappingActionsAvailable
+              iso16CategoryExists
+              verificationReady={false}
+              isoCode="1809 0301"
+              editMappings={[{ id: 'direct-mapping-id', code16: '18090301' }]}
+              onCreateMapping={onCreateMapping}
+              onEditMapping={vi.fn()}
+            />
+          </tr>
+        </tbody>
+      </table>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rad-meny' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Opprett mapping' }))
+
+    expect(onCreateMapping).toHaveBeenCalledWith('1809 0301')
+  })
+
+  it('creates a second mapping for the same ISO 16 code without changing the existing mapping', async () => {
+    const existingMapping: IsoMapDTO = {
+      id: 'existing-mapping-id',
+      code16: '18090301',
+      code22: '18090301',
+      mapEnum: ['SAME'],
+      created: '2024-01-02T03:04:05.000Z',
+      verified: true,
+      level22: 4,
+    }
+    const mappings = [existingMapping]
+    const onSave = renderModal({ code16: existingMapping.code16! })
+    chooseFormValues('18090302', ISO_MAP_LABELS.CHANGED_CODE_SAME_HEADER)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lagre mapping' }))
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce())
+    const createdMapping = vi.mocked(onSave).mock.calls[0][0]
+    expect(createdMapping).toMatchObject({
+      code16: '18090301',
+      code22: '18090302',
+      mapEnum: ['CHANGED_CODE_SAME_HEADER'],
+      verified: false,
+      level22: 4,
+    })
+    expect(createdMapping.id).not.toBe(existingMapping.id)
+    expect(createdMapping.created).not.toBe(existingMapping.created)
+    expect(mappings).toEqual([existingMapping])
+    expect(existingMapping).toMatchObject({
+      id: 'existing-mapping-id',
+      code16: '18090301',
+      code22: '18090301',
+      mapEnum: ['SAME'],
+      created: '2024-01-02T03:04:05.000Z',
+      verified: true,
+      level22: 4,
+    })
+  })
+
+  it('does not offer create mapping when inherited mapping information is incomplete', () => {
+    render(
+      <table>
+        <tbody>
+          <tr>
+            <AksjonCell
+              mappingIds={['missing-mapping-id']}
+              mappingVerified={false}
+              mappingAvailable
+              mappingActionsAvailable
+              iso16CategoryExists
+              verificationReady={false}
+              isoCode="18090301"
+              editMappings={[{ id: 'parent-mapping-id', code16: '180903' }]}
+              onCreateMapping={vi.fn()}
+              onEditMapping={vi.fn()}
+            />
+          </tr>
+        </tbody>
+      </table>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rad-meny' }))
+
+    expect(screen.queryByRole('menuitem', { name: 'Opprett mapping' })).not.toBeInTheDocument()
   })
 
   it('opens the selected existing mapping for editing', () => {

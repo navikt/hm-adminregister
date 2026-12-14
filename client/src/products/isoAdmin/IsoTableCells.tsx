@@ -295,8 +295,15 @@ export const AksjonCell = ({
   const canMoveIsoCode = !!isoCode && !!onMoveIsoCode
   const openOverview = () => onMoveIsoCode?.(isoCode as string, mappingIds.length === 1 ? mappingIds[0] : undefined)
   const canCreateCategory = mappingAvailable && mappingVerified === false && !!creationContext && !!onCreateCategory
+  const normalizedIsoCode = isoCode?.replace(/\s/g, '')
+  const mappingInformationComplete =
+    mappingIds.length === 0 || mappingIds.every((id) => editMappings.some((mapping) => mapping.id === id))
   const canCreateMapping =
-    mappingActionsAvailable && iso16CategoryExists && !!isoCode && mappingIds.length === 0 && !!onCreateMapping
+    mappingActionsAvailable &&
+    iso16CategoryExists &&
+    !!normalizedIsoCode &&
+    mappingInformationComplete &&
+    !!onCreateMapping
   const canEditMapping = mappingActionsAvailable && editMappings.length > 0 && !!onEditMapping
 
   if (
