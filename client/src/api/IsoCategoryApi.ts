@@ -11,6 +11,9 @@ export const getAllIsoCategories22 = (): Promise<IsoCategory22DTO[]> =>
 export const getAllIsoMappings = (): Promise<IsoMapDTO[]> =>
   fetchAPI(`${HM_REGISTER_URL()}/admreg/admin/api/v22/isomap`, 'GET')
 
+export const createIsoMapping = (isoMap: IsoMapDTO): Promise<IsoMapDTO> =>
+  fetchAPI(`${HM_REGISTER_URL()}/admreg/admin/api/v22/isomap`, 'POST', { isoMap })
+
 export const updateIsoMapping = (isoMap: IsoMapDTO): Promise<IsoMapDTO> =>
   fetchAPI(`${HM_REGISTER_URL()}/admreg/admin/api/v22/isomap/${isoMap.id}`, 'PUT', { isoMap })
 
