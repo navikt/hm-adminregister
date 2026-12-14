@@ -78,7 +78,7 @@ afterEach(() => {
   useAuthStore.setState({ loggedInUser: undefined })
 })
 
-test('admin labels have no asterisks while HMS number and supplier remain required', async () => {
+test('admin labels have no asterisks and empty HMS number warns without blocking creation', async () => {
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
       <MemoryRouter>
@@ -92,6 +92,8 @@ test('admin labels have no asterisks while HMS number and supplier remain requir
   const hmsNr = await screen.findByRole('textbox', { name: 'Hms-nr' })
   expect(screen.getByRole('combobox', { name: 'Leverandør' })).toBeInTheDocument()
   expect(screen.queryAllByText('*', { exact: true })).toHaveLength(0)
+  expect(screen.getByText('HMS-nr mangler. Du kan fortsatt opprette delen.')).toBeInTheDocument()
+  expect(screen.getByText('Du må skrive inn Lev-artnr for å opprette delen.')).toBeInTheDocument()
 
   fireEvent.change(screen.getByRole('textbox', { name: 'Delens navn' }), { target: { value: 'Testdel' } })
   fireEvent.change(screen.getByRole('textbox', { name: 'Lev-artnr' }), { target: { value: 'LEV-1' } })
@@ -101,14 +103,9 @@ test('admin labels have no asterisks while HMS number and supplier remain requir
   fireEvent.pointerUp(await screen.findByRole('option', { name: 'Testkategori - 123496' }))
 
   fireEvent.click(screen.getByRole('button', { name: 'Opprett' }))
-  expect(await screen.findByText('Du må skrive inn HMS-nr')).toBeInTheDocument()
-  expect(screen.queryByText('Leverandør-ID kunne ikke bestemmes')).not.toBeInTheDocument()
-  expect(draftNewPart).not.toHaveBeenCalled()
-
-  fireEvent.focus(hmsNr)
-  fireEvent.change(hmsNr, { target: { value: '123456' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Opprett' }))
 
   await waitFor(() => expect(screen.getByText('Leverandør-ID kunne ikke bestemmes')).toBeInTheDocument())
-  expect(draftNewPart).not.toHaveBeenCalled()
+  expect(screen.getByText('HMS-nr mangler. Du kan fortsatt opprette delen.')).toBeInTheDocument()
+  fireEvent.change(hmsNr, { target: { value: '123456' } })
+  expect(screen.queryByText('HMS-nr mangler. Du kan fortsatt opprette delen.')).not.toBeInTheDocument()
 })
