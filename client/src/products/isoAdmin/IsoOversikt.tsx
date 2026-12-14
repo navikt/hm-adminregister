@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { createIso22Category, createIsoMapping, updateIsoMapping } from 'api/IsoCategoryApi'
+import { createIso22Category, createIsoMapping, deleteIsoMapping, updateIsoMapping } from 'api/IsoCategoryApi'
 import { useAuthStore } from 'utils/store/useAuthStore'
 import { useIsoCategories, useIsoCategories22, useIsoMappings } from 'utils/swr-hooks'
 import { Iso22DTO, IsoCategory22DTO, IsoMapDTO } from 'utils/types/response-types'
@@ -100,6 +100,78 @@ const toCategoryDetails = (
         searchWords: (category.searchWords ?? []).join(', '),
       }
     : undefined
+
+export const IsoMappingDeleteDialog = ({
+  mapping,
+  onConfirm,
+  onClose,
+}: {
+  mapping: IsoMapDTO
+  onConfirm: (mappingId: string) => Promise<void>
+  onClose: () => void
+}) => {
+  const [isPending, setIsPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const pendingRef = useRef(false)
+
+  const close = useCallback(() => {
+    if (!pendingRef.current) onClose()
+  }, [onClose])
+
+  const confirm = useCallback(async () => {
+    if (pendingRef.current) return
+    pendingRef.current = true
+    setIsPending(true)
+    setError(null)
+    try {
+      await onConfirm(mapping.id)
+      onClose()
+    } catch (caughtError) {
+      setError(extractErrorMessage(caughtError, 'Klarte ikke å fjerne mappingen.'))
+    } finally {
+      pendingRef.current = false
+      setIsPending(false)
+    }
+  }, [mapping.id, onClose, onConfirm])
+
+  return (
+    <Modal
+      open
+      header={{ heading: 'Bekreft fjerning av mapping' }}
+      onClose={close}
+      onBeforeClose={() => !pendingRef.current}
+      onCancel={(event) => {
+        if (pendingRef.current) event.preventDefault()
+      }}
+    >
+      <Modal.Body>
+        <BodyShort>Er du sikker på at du vil fjerne denne mappingen</BodyShort>
+        <BodyShort size="small" textColor="subtle">
+          ISO {mapping.code16} til ISO {mapping.code22}
+        </BodyShort>
+        {error && (
+          <Alert variant="error" size="small" role="alert">
+            {error}
+          </Alert>
+        )}
+      </Modal.Body>
+      <Modal.Footer>
+        <Button variant="secondary" onClick={close} disabled={isPending}>
+          Avbryt
+        </Button>
+        <Button
+          variant="primary"
+          data-color="danger"
+          onClick={confirm}
+          loading={isPending}
+          disabled={isPending}
+        >
+          Fjern mapping
+        </Button>
+      </Modal.Footer>
+    </Modal>
+  )
+}
 
 const IsoOversiktContent = () => {
   const { loggedInUser } = useAuthStore()
@@ -215,6 +287,8 @@ const IsoOversiktContent = () => {
   const [createCategoryContext, setCreateCategoryContext] = useState<CreateIso22CategoryContext | null>(null)
   const [editMappingContext, setEditMappingContext] = useState<{ code16: string; mapping?: IsoMapDTO } | null>(null)
   const [editIso22Code, setEditIso22Code] = useState<string | null>(null)
+  const [deleteMappingContext, setDeleteMappingContext] = useState<IsoMapDTO | null>(null)
+  const [deleteMappingRefreshError, setDeleteMappingRefreshError] = useState(false)
   useEffect(() => {
     if (!loggedInUser?.isAdmin) return
     saveIsoAdminPreferences(loggedInUser.userId, {
@@ -409,7 +483,9 @@ const IsoOversiktContent = () => {
     (mappingIds: string[]) =>
       mappingIds.flatMap((id) => {
         const mapping = isoMappingsById.get(id)
-        return mapping?.code16 ? [{ id, code16: mapping.code16 }] : []
+        return mapping?.code16
+          ? [{ id, code16: mapping.code16, code22: mapping.code22, verified: mapping.verified }]
+          : []
       }),
     [isoMappingsById]
   )
@@ -506,6 +582,34 @@ const IsoOversiktContent = () => {
       setEditMappingContext({ code16: mapping.code16, mapping })
     },
     [isoMappingsById, mappingActionsAvailable]
+  )
+
+  const handleRequestDeleteMapping = useCallback(
+    (mappingId: string) => {
+      const mapping = isoMappingsById.get(mappingId)
+      if (!mappingActionsAvailable || mapping?.verified !== false || !mapping.code16 || !mapping.code22) return
+      setDeleteMappingRefreshError(false)
+      setDeleteMappingContext(mapping)
+    },
+    [isoMappingsById, mappingActionsAvailable]
+  )
+
+  const handleDeleteMapping = useCallback(
+    async (mappingId: string) => {
+      await deleteIsoMapping(mappingId)
+      try {
+        await mutateIsoMappings((current) => (current ?? []).filter((mapping) => mapping.id !== mappingId), {
+          revalidate: false,
+        })
+      } catch {
+        setDeleteMappingRefreshError(true)
+      }
+      void Promise.resolve()
+        .then(() => mutateIsoMappings())
+        .then(() => setDeleteMappingRefreshError(false))
+        .catch(() => setDeleteMappingRefreshError(true))
+    },
+    [mutateIsoMappings]
   )
 
   const handleSaveIsoMapping = useCallback(
@@ -1373,6 +1477,18 @@ const IsoOversiktContent = () => {
             </Modal.Footer>
           </Modal>
         )}
+        {deleteMappingContext && (
+          <IsoMappingDeleteDialog
+            mapping={deleteMappingContext}
+            onConfirm={handleDeleteMapping}
+            onClose={() => setDeleteMappingContext(null)}
+          />
+        )}
+        {deleteMappingRefreshError && (
+          <Alert variant="error" role="alert">
+            Mappingen er fjernet, men oversikten kunne ikke oppdateres. Last siden på nytt.
+          </Alert>
+        )}
         {isoError22 && <Alert variant="warning">Klarte ikke å hente v22-kategorier.</Alert>}
         {isoMappingsError && <Alert variant="warning">Klarte ikke å hente mapping-status mellom v16 og v22.</Alert>}
 
@@ -1905,6 +2021,7 @@ const IsoOversiktContent = () => {
                                 onCopyV16ToV22={handleCopyV16ToV22}
                                 onCreateMapping={handleOpenCreateMapping}
                                 onEditMapping={handleOpenEditMapping}
+                                onDeleteMapping={handleRequestDeleteMapping}
                                 onEditCategory={setEditIso22Code}
                               />
                             )}
@@ -2099,6 +2216,7 @@ const IsoOversiktContent = () => {
                                 onCopyV16ToV22={handleCopyV16ToV22}
                                 onCreateMapping={handleOpenCreateMapping}
                                 onEditMapping={handleOpenEditMapping}
+                                onDeleteMapping={handleRequestDeleteMapping}
                                 onEditCategory={setEditIso22Code}
                               />
                             )}
@@ -2220,6 +2338,7 @@ const IsoOversiktContent = () => {
                                 onCopyV16ToV22={handleCopyV16ToV22}
                                 onCreateMapping={handleOpenCreateMapping}
                                 onEditMapping={handleOpenEditMapping}
+                                onDeleteMapping={handleRequestDeleteMapping}
                                 onEditCategory={setEditIso22Code}
                               />
                             )}
