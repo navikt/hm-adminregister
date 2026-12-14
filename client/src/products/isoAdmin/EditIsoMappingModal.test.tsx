@@ -295,7 +295,7 @@ describe('EditIsoMappingModal', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Rad-meny' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Opprett mapping' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Legg til ny mapping for ISO 18090301' }))
 
     expect(onCreateMapping).toHaveBeenCalledWith('18090301')
   })
@@ -325,7 +325,7 @@ describe('EditIsoMappingModal', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Rad-meny' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Opprett mapping' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Legg til ny mapping for ISO 18090301' }))
 
     expect(onCreateMapping).toHaveBeenCalledWith('18090301')
     fireEvent.click(screen.getByRole('button', { name: 'Rad-meny' }))
@@ -356,7 +356,7 @@ describe('EditIsoMappingModal', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Rad-meny' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Opprett mapping' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Legg til ny mapping for ISO 18090301' }))
 
     expect(onCreateMapping).toHaveBeenCalledWith('1809 0301')
   })
@@ -424,7 +424,7 @@ describe('EditIsoMappingModal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Rad-meny' }))
 
-    expect(screen.queryByRole('menuitem', { name: 'Opprett mapping' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Legg til ny mapping for ISO 18090301' })).not.toBeInTheDocument()
   })
 
   it('opens the selected existing mapping for editing', () => {

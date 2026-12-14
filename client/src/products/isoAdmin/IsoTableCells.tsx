@@ -343,7 +343,9 @@ export const AksjonCell = ({
           )}
           {canMoveIsoCode && <ActionMenu.Item onSelect={openOverview}>Vis oversikt</ActionMenu.Item>}
           {canCreateMapping && (
-            <ActionMenu.Item onSelect={() => isoCode && onCreateMapping?.(isoCode)}>Opprett mapping</ActionMenu.Item>
+            <ActionMenu.Item onSelect={() => isoCode && onCreateMapping?.(isoCode)}>
+              {`Legg til ny mapping for ISO ${normalizedIsoCode}`}
+            </ActionMenu.Item>
           )}
           {canEditMapping &&
             editMappings.map(({ id, code16 }) => (
